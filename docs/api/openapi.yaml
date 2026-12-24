@@ -11,66 +11,123 @@ components:
       type: apiKey
       in: header
       name: X-API-Key
+  schemas:
+    Account:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        type: {type: string}
+        currency: {type: string}
+        balance: {type: integer, format: int64}
+    Entry:
+      type: object
+      required: [account_id, direction, amount]
+      properties:
+        account_id: {type: string}
+        direction: {type: string, enum: [debit, credit]}
+        amount: {type: integer, format: int64}
+    Transaction:
+      type: object
+      properties:
+        id: {type: string}
+        reference: {type: string}
+        description: {type: string}
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/Entry'
+    Plan:
+      type: object
+      properties:
+        id: {type: string}
+        name: {type: string}
+        amount: {type: integer, format: int64}
+        currency: {type: string}
+        interval: {type: string, enum: [monthly, yearly]}
+    Subscription:
+      type: object
+      properties:
+        id: {type: string}
+        account_id: {type: string}
+        plan_id: {type: string}
+        status: {type: string}
+    Invoice:
+      type: object
+      properties:
+        id: {type: string}
+        subscription_id: {type: string}
+        amount: {type: integer, format: int64}
+        currency: {type: string}
+        status: {type: string}
+    Payment:
+      type: object
+      properties:
+        id: {type: string}
+        invoice_id: {type: string}
+        amount: {type: integer, format: int64}
+        currency: {type: string}
+        provider: {type: string}
+        status: {type: string}
+    WebhookEndpoint:
+      type: object
+      properties:
+        id: {type: string}
+        url: {type: string}
+        active: {type: boolean}
+    DunningCase:
+      type: object
+      properties:
+        id: {type: string}
+        invoice_id: {type: string}
+        attempts: {type: integer}
+        max_attempts: {type: integer}
+        status: {type: string}
+    UsageEvent:
+      type: object
+      properties:
+        event_id: {type: string}
+        account_id: {type: string}
+        metric: {type: string}
+        quantity: {type: integer, format: int64}
+    Notification:
+      type: object
+      properties:
+        id: {type: string}
+        channel: {type: string}
+        recipient: {type: string}
+        subject: {type: string}
+        body: {type: string}
+        status: {type: string}
+        attempts: {type: integer}
+    TaxRule:
+      type: object
+      properties:
+        id: {type: string}
+        country: {type: string}
+        tax_name: {type: string}
+        rate_bps: {type: integer}
+    Tenant:
+      type: object
+      properties:
+        id: {type: string}
+        name: {type: string}
+    ApiKey:
+      type: object
+      properties:
+        id: {type: string}
+        tenant_id: {type: string}
+        prefix: {type: string}
+        raw_key: {type: string}
+        active: {type: boolean}
+    Error:
+      type: object
+      properties:
+        code: {type: string}
+        message: {type: string}
+        request_id: {type: string}
 paths:
-  /health:
-    get:
-      summary: "auth: GET /health"
-      tags: [auth]
-      responses:
-        "200":
-          description: OK
-  /tenants:
-    post:
-      summary: "auth: POST /tenants"
-      tags: [auth]
-      security:
-        - ApiKeyAuth: []
-      responses:
-        "200":
-          description: OK
-    get:
-      summary: "auth: GET /tenants"
-      tags: [auth]
-      security:
-        - ApiKeyAuth: []
-      responses:
-        "200":
-          description: OK
-  /tenants/{id}/api-keys:
-    post:
-      summary: "auth: POST /tenants/{id}/api-keys"
-      tags: [auth]
-      security:
-        - ApiKeyAuth: []
-      responses:
-        "200":
-          description: OK
-    get:
-      summary: "auth: GET /tenants/{id}/api-keys"
-      tags: [auth]
-      security:
-        - ApiKeyAuth: []
-      responses:
-        "200":
-          description: OK
-  /auth/verify:
-    post:
-      summary: "auth: POST /auth/verify"
-      tags: [auth]
-      security:
-        - ApiKeyAuth: []
-      responses:
-        "200":
-          description: OK
   /accounts:
-    post:
-      summary: "ledger: POST /accounts"
-      tags: [ledger]
-      security:
-        - ApiKeyAuth: []
-      responses:
-        "200":
-          description: OK
     get:
       summary: "ledger: GET /accounts"
       tags: [ledger]
@@ -79,6 +136,34 @@ paths:
       responses:
         "200":
           description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      summary: "ledger: POST /accounts"
+      tags: [ledger]
+      security:
+        - ApiKeyAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /accounts/{id}/balance:
     get:
       summary: "ledger: GET /accounts/{id}/balance"
@@ -88,6 +173,16 @@ paths:
       responses:
         "200":
           description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /accounts/{id}/entries:
     get:
       summary: "ledger: GET /accounts/{id}/entries"
@@ -97,145 +192,27 @@ paths:
       responses:
         "200":
           description: OK
-  /transactions:
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /auth/verify:
     post:
-      summary: "ledger: POST /transactions"
-      tags: [ledger]
+      summary: "auth: POST /auth/verify"
+      tags: [auth]
       security:
         - ApiKeyAuth: []
       responses:
         "200":
           description: OK
-    get:
-      summary: "ledger: GET /transactions"
-      tags: [ledger]
-      security:
-        - ApiKeyAuth: []
-      responses:
-        "200":
-          description: OK
-  /transactions/{id}/reverse:
-    post:
-      summary: "ledger: POST /transactions/{id}/reverse"
-      tags: [ledger]
-      security:
-        - ApiKeyAuth: []
-      responses:
-        "200":
-          description: OK
-  /plans:
-    post:
-      summary: "billing: POST /plans"
-      tags: [billing]
-      security:
-        - ApiKeyAuth: []
-      responses:
-        "200":
-          description: OK
-    get:
-      summary: "billing: GET /plans"
-      tags: [billing]
-      security:
-        - ApiKeyAuth: []
-      responses:
-        "200":
-          description: OK
-  /subscriptions:
-    post:
-      summary: "billing: POST /subscriptions"
-      tags: [billing]
-      security:
-        - ApiKeyAuth: []
-      responses:
-        "200":
-          description: OK
-    get:
-      summary: "billing: GET /subscriptions"
-      tags: [billing]
-      security:
-        - ApiKeyAuth: []
-      responses:
-        "200":
-          description: OK
-  /invoices/generate:
-    post:
-      summary: "billing: POST /invoices/generate"
-      tags: [billing]
-      security:
-        - ApiKeyAuth: []
-      responses:
-        "200":
-          description: OK
-  /invoices:
-    get:
-      summary: "billing: GET /invoices"
-      tags: [billing]
-      security:
-        - ApiKeyAuth: []
-      responses:
-        "200":
-          description: OK
-  /invoices/{id}/pay:
-    post:
-      summary: "billing: POST /invoices/{id}/pay"
-      tags: [billing]
-      security:
-        - ApiKeyAuth: []
-      responses:
-        "200":
-          description: OK
-  /payments:
-    post:
-      summary: "payments: POST /payments"
-      tags: [payments]
-      security:
-        - ApiKeyAuth: []
-      responses:
-        "200":
-          description: OK
-    get:
-      summary: "payments: GET /payments"
-      tags: [payments]
-      security:
-        - ApiKeyAuth: []
-      responses:
-        "200":
-          description: OK
-  /payments/{id}/confirm:
-    post:
-      summary: "payments: POST /payments/{id}/confirm"
-      tags: [payments]
-      security:
-        - ApiKeyAuth: []
-      responses:
-        "200":
-          description: OK
-  /endpoints:
-    post:
-      summary: "webhook: POST /endpoints"
-      tags: [webhook]
-      security:
-        - ApiKeyAuth: []
-      responses:
-        "200":
-          description: OK
-    get:
-      summary: "webhook: GET /endpoints"
-      tags: [webhook]
-      security:
-        - ApiKeyAuth: []
-      responses:
-        "200":
-          description: OK
-  /events:
-    post:
-      summary: "webhook: POST /events"
-      tags: [webhook]
-      security:
-        - ApiKeyAuth: []
-      responses:
-        "200":
-          description: OK
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /deliveries:
     get:
       summary: "webhook: GET /deliveries"
@@ -245,42 +222,13 @@ paths:
       responses:
         "200":
           description: OK
-  /reconciliation/import:
-    post:
-      summary: "reconciliation: POST /reconciliation/import"
-      tags: [reconciliation]
-      security:
-        - ApiKeyAuth: []
-      responses:
-        "200":
-          description: OK
-  /reconciliation/records:
-    get:
-      summary: "reconciliation: GET /reconciliation/records"
-      tags: [reconciliation]
-      security:
-        - ApiKeyAuth: []
-      responses:
-        "200":
-          description: OK
-  /reconciliation/exceptions:
-    get:
-      summary: "reconciliation: GET /reconciliation/exceptions"
-      tags: [reconciliation]
-      security:
-        - ApiKeyAuth: []
-      responses:
-        "200":
-          description: OK
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /dunning/cases:
-    post:
-      summary: "dunning: POST /dunning/cases"
-      tags: [dunning]
-      security:
-        - ApiKeyAuth: []
-      responses:
-        "200":
-          description: OK
     get:
       summary: "dunning: GET /dunning/cases"
       tags: [dunning]
@@ -289,15 +237,34 @@ paths:
       responses:
         "200":
           description: OK
-  /dunning/cases/{id}/retry:
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DunningCase'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
     post:
-      summary: "dunning: POST /dunning/cases/{id}/retry"
+      summary: "dunning: POST /dunning/cases"
       tags: [dunning]
       security:
         - ApiKeyAuth: []
       responses:
         "200":
           description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DunningCase'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /dunning/cases/{id}/resolve:
     post:
       summary: "dunning: POST /dunning/cases/{id}/resolve"
@@ -307,41 +274,158 @@ paths:
       responses:
         "200":
           description: OK
-  /usage/events:
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DunningCase'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /dunning/cases/{id}/retry:
     post:
-      summary: "metering: POST /usage/events"
-      tags: [metering]
+      summary: "dunning: POST /dunning/cases/{id}/retry"
+      tags: [dunning]
       security:
         - ApiKeyAuth: []
       responses:
         "200":
           description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DunningCase'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /endpoints:
     get:
-      summary: "metering: GET /usage/events"
-      tags: [metering]
+      summary: "webhook: GET /endpoints"
+      tags: [webhook]
       security:
         - ApiKeyAuth: []
       responses:
         "200":
           description: OK
-  /usage/summary:
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookEndpoint'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      summary: "webhook: POST /endpoints"
+      tags: [webhook]
+      security:
+        - ApiKeyAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookEndpoint'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /events:
+    post:
+      summary: "webhook: POST /events"
+      tags: [webhook]
+      security:
+        - ApiKeyAuth: []
+      responses:
+        "200":
+          description: OK
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /health:
     get:
-      summary: "metering: GET /usage/summary"
-      tags: [metering]
+      summary: "auth: GET /health"
+      tags: [auth]
+      responses:
+        "200":
+          description: OK
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /invoices:
+    get:
+      summary: "billing: GET /invoices"
+      tags: [billing]
       security:
         - ApiKeyAuth: []
       responses:
         "200":
           description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /invoices/generate:
+    post:
+      summary: "billing: POST /invoices/generate"
+      tags: [billing]
+      security:
+        - ApiKeyAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /invoices/{id}/pay:
+    post:
+      summary: "billing: POST /invoices/{id}/pay"
+      tags: [billing]
+      security:
+        - ApiKeyAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /notifications:
-    post:
-      summary: "notification: POST /notifications"
-      tags: [notification]
-      security:
-        - ApiKeyAuth: []
-      responses:
-        "200":
-          description: OK
     get:
       summary: "notification: GET /notifications"
       tags: [notification]
@@ -350,6 +434,34 @@ paths:
       responses:
         "200":
           description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      summary: "notification: POST /notifications"
+      tags: [notification]
+      security:
+        - ApiKeyAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /notifications/{id}:
     get:
       summary: "notification: GET /notifications/{id}"
@@ -359,23 +471,191 @@ paths:
       responses:
         "200":
           description: OK
-  /tax/rules:
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /payments:
     get:
-      summary: "tax: GET /tax/rules"
-      tags: [tax]
+      summary: "payments: GET /payments"
+      tags: [payments]
       security:
         - ApiKeyAuth: []
       responses:
         "200":
           description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
     post:
-      summary: "tax: POST /tax/rules"
-      tags: [tax]
+      summary: "payments: POST /payments"
+      tags: [payments]
       security:
         - ApiKeyAuth: []
       responses:
         "200":
           description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /payments/{id}/confirm:
+    post:
+      summary: "payments: POST /payments/{id}/confirm"
+      tags: [payments]
+      security:
+        - ApiKeyAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /plans:
+    get:
+      summary: "billing: GET /plans"
+      tags: [billing]
+      security:
+        - ApiKeyAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Plan'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      summary: "billing: POST /plans"
+      tags: [billing]
+      security:
+        - ApiKeyAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Plan'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /reconciliation/exceptions:
+    get:
+      summary: "reconciliation: GET /reconciliation/exceptions"
+      tags: [reconciliation]
+      security:
+        - ApiKeyAuth: []
+      responses:
+        "200":
+          description: OK
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /reconciliation/import:
+    post:
+      summary: "reconciliation: POST /reconciliation/import"
+      tags: [reconciliation]
+      security:
+        - ApiKeyAuth: []
+      responses:
+        "200":
+          description: OK
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /reconciliation/records:
+    get:
+      summary: "reconciliation: GET /reconciliation/records"
+      tags: [reconciliation]
+      security:
+        - ApiKeyAuth: []
+      responses:
+        "200":
+          description: OK
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /subscriptions:
+    get:
+      summary: "billing: GET /subscriptions"
+      tags: [billing]
+      security:
+        - ApiKeyAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Subscription'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      summary: "billing: POST /subscriptions"
+      tags: [billing]
+      security:
+        - ApiKeyAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Subscription'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /tax/calculate:
     post:
       summary: "tax: POST /tax/calculate"
@@ -385,3 +665,224 @@ paths:
       responses:
         "200":
           description: OK
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /tax/rules:
+    get:
+      summary: "tax: GET /tax/rules"
+      tags: [tax]
+      security:
+        - ApiKeyAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaxRule'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      summary: "tax: POST /tax/rules"
+      tags: [tax]
+      security:
+        - ApiKeyAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaxRule'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /tenants:
+    get:
+      summary: "auth: GET /tenants"
+      tags: [auth]
+      security:
+        - ApiKeyAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tenant'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      summary: "auth: POST /tenants"
+      tags: [auth]
+      security:
+        - ApiKeyAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tenant'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /tenants/{id}/api-keys:
+    get:
+      summary: "auth: GET /tenants/{id}/api-keys"
+      tags: [auth]
+      security:
+        - ApiKeyAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKey'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      summary: "auth: POST /tenants/{id}/api-keys"
+      tags: [auth]
+      security:
+        - ApiKeyAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKey'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /transactions:
+    get:
+      summary: "ledger: GET /transactions"
+      tags: [ledger]
+      security:
+        - ApiKeyAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transaction'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      summary: "ledger: POST /transactions"
+      tags: [ledger]
+      security:
+        - ApiKeyAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transaction'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /transactions/{id}/reverse:
+    post:
+      summary: "ledger: POST /transactions/{id}/reverse"
+      tags: [ledger]
+      security:
+        - ApiKeyAuth: []
+      responses:
+        "200":
+          description: OK
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /usage/events:
+    get:
+      summary: "metering: GET /usage/events"
+      tags: [metering]
+      security:
+        - ApiKeyAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsageEvent'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      summary: "metering: POST /usage/events"
+      tags: [metering]
+      security:
+        - ApiKeyAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsageEvent'
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /usage/summary:
+    get:
+      summary: "metering: GET /usage/summary"
+      tags: [metering]
+      security:
+        - ApiKeyAuth: []
+      responses:
+        "200":
+          description: OK
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
