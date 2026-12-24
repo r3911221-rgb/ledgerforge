@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/ledgerflow/dunning/internal/domain"
+	authmw "github.com/ledgerflow/shared-go/pkg/auth"
 )
 
 // DunningRepo implements DunningRepository using PostgreSQL
@@ -20,9 +21,9 @@ func NewDunningRepo(db *pgxpool.Pool) *DunningRepo {
 
 func (r *DunningRepo) CreateCase(ctx context.Context, c domain.DunningCase) (domain.DunningCase, error) {
 	err := r.db.QueryRow(ctx, `
-		INSERT INTO dunning_cases (invoice_id, attempts, max_attempts, status, last_error)
-		VALUES ($1,$2,$3,$4,$5) RETURNING id`,
-		c.InvoiceID, c.Attempts, c.MaxAttempts, c.Status, c.LastError,
+		INSERT INTO dunning_cases (tenant_id, invoice_id, attempts, max_attempts, status, last_error)
+		VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+		authmw.TenantID(ctx), c.InvoiceID, c.Attempts, c.MaxAttempts, c.Status, c.LastError,
 	).Scan(&c.ID)
 	return c, err
 }
@@ -31,7 +32,7 @@ func (r *DunningRepo) GetCase(ctx context.Context, id string) (domain.DunningCas
 	var c domain.DunningCase
 	err := r.db.QueryRow(ctx, `
 		SELECT id, invoice_id, attempts, max_attempts, status, COALESCE(last_error,'')
-		FROM dunning_cases WHERE id = $1`, id).
+		FROM dunning_cases WHERE id = $1 AND tenant_id = $2`, id, authmw.TenantID(ctx)).
 		Scan(&c.ID, &c.InvoiceID, &c.Attempts, &c.MaxAttempts, &c.Status, &c.LastError)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -45,7 +46,7 @@ func (r *DunningRepo) GetCase(ctx context.Context, id string) (domain.DunningCas
 func (r *DunningRepo) ListCases(ctx context.Context) ([]domain.DunningCase, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT id, invoice_id, attempts, max_attempts, status, COALESCE(last_error,'')
-		FROM dunning_cases ORDER BY created_at DESC`)
+		FROM dunning_cases WHERE tenant_id = $1 ORDER BY created_at DESC`, authmw.TenantID(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -66,8 +67,8 @@ func (r *DunningRepo) UpdateCase(ctx context.Context, c domain.DunningCase) erro
 	_, err := r.db.Exec(ctx, `
 		UPDATE dunning_cases
 		SET attempts=$1, status=$2, last_error=$3, updated_at=now()
-		WHERE id=$4`,
-		c.Attempts, c.Status, c.LastError, c.ID,
+		WHERE id=$4 AND tenant_id=$5`,
+		c.Attempts, c.Status, c.LastError, c.ID, authmw.TenantID(ctx),
 	)
 	return err
 }
