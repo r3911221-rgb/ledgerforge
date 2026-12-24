@@ -8,6 +8,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	httpadapter "github.com/ledgerflow/tax/internal/adapter/http"
+	authadapter "github.com/ledgerflow/tax/internal/adapter/auth"
+	authmw "github.com/ledgerflow/shared-go/pkg/auth"
 	"github.com/ledgerflow/tax/internal/adapter/postgres"
 	"github.com/ledgerflow/tax/internal/usecase"
 )
@@ -35,7 +37,12 @@ func main() {
 	repo := postgres.NewTaxRepo(pool)
 	uc := usecase.NewTaxUsecase(repo)
 	handler := httpadapter.NewHandler(uc, pool)
+	authURL := os.Getenv("AUTH_URL")
+	if authURL == "" {
+		authURL = "http://127.0.0.1:8086"
+	}
+	root := authmw.Middleware(authadapter.NewClient(authURL), "/health")(handler.Routes())
 
 	log.Printf("Tax API running on :%s", port)
-	log.Fatal(http.ListenAndServe(":"+port, handler.Routes()))
+	log.Fatal(http.ListenAndServe(":"+port, root))
 }
