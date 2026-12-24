@@ -12,7 +12,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	httpadapter "github.com/ledgerflow/ledger/internal/adapter/http"
 	"github.com/ledgerflow/ledger/internal/adapter/postgres"
+	authadapter "github.com/ledgerflow/ledger/internal/adapter/auth"
 	"github.com/ledgerflow/ledger/internal/config"
+	authmw "github.com/ledgerflow/shared-go/pkg/auth"
 	"github.com/ledgerflow/ledger/internal/usecase"
 )
 
@@ -34,10 +36,15 @@ func main() {
 	repo := postgres.NewLedgerRepo(pool)
 	uc := usecase.NewLedgerUsecase(repo)
 	handler := httpadapter.NewHandler(uc, pool)
+	authURL := os.Getenv("AUTH_URL")
+	if authURL == "" {
+		authURL = "http://localhost:8086"
+	}
+	root := authmw.Middleware(authadapter.NewClient(authURL), "/health")(handler.Routes())
 
 	srv := &http.Server{
 		Addr:         ":" + cfg.Port,
-		Handler:      handler.Routes(),
+		Handler:      root,
 		ReadTimeout:  cfg.ReadTimeout,
 		WriteTimeout: cfg.WriteTimeout,
 		IdleTimeout:  cfg.IdleTimeout,
