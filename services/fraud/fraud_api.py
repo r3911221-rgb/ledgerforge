@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""LedgerFlow Fraud/Risk Scoring Service (port 8089)."""
+"""LedgerForge Fraud/Risk Scoring Service (port 8089)."""
 import json
+import os
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 PORT = 8089
@@ -47,6 +48,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path != "/risk/score":
             self._send(404, {"error": "not found"})
+            return
+        expected = os.environ.get("FRAUD_API_KEY", "")
+        if not expected or self.headers.get("X-API-Key", "") != expected:
+            self._send(401, {"error": "unauthorized", "message": "api key required"})
             return
         length = int(self.headers.get("Content-Length", 0))
         raw = self.rfile.read(length) if length else b"{}"

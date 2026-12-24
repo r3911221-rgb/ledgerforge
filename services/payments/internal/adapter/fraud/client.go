@@ -7,16 +7,18 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"time"
 )
 
 type Client struct {
 	baseURL string
+	apiKey  string
 	http    *http.Client
 }
 
 func NewClient(baseURL string) *Client {
-	return &Client{baseURL: baseURL, http: &http.Client{Timeout: 5 * time.Second}}
+	return &Client{baseURL: baseURL, apiKey: os.Getenv("FRAUD_API_KEY"), http: &http.Client{Timeout: 5 * time.Second}}
 }
 
 type RiskResult struct {
@@ -33,6 +35,9 @@ func (c *Client) ScoreRisk(ctx context.Context, accountID string, amount int64) 
 		return RiskResult{}, err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	if c.apiKey != "" {
+		req.Header.Set("X-API-Key", c.apiKey)
+	}
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return RiskResult{}, err

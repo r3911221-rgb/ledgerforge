@@ -39,6 +39,7 @@ services:
       AUTH_URL: http://auth:8086
       BILLING_URL: http://billing:8081
       FRAUD_URL: http://fraud:8089
+      FRAUD_API_KEY: fraud-dev-key
       WEBHOOK_URL: http://webhook:8083
       NOTIFICATION_URL: http://notification:8088
     ports: ["8082:8082"]
@@ -94,4 +95,6 @@ services:
 
   fraud:
     build: ./services/fraud
+    environment:
+      FRAUD_API_KEY: fraud-dev-key
     ports: ["8089:8089"]

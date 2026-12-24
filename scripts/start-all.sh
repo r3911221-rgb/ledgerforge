@@ -8,6 +8,8 @@ export FRAUD_URL=http://127.0.0.1:8089
 export WEBHOOK_URL=http://127.0.0.1:8083
 export NOTIFICATION_URL=http://127.0.0.1:8088
 export ADMIN_KEY=dev-admin-key
+export FRAUD_API_KEY=fraud-dev-key
+export FRAUD_API_KEY=fraud-dev-key
 
 B=$HOME/ledgerforge/bin
 nohup $B/auth-api > ~/auth.log 2>&1 &
