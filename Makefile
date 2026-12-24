@@ -1,32 +1,16 @@
-.PHONY: start stop test ledger billing payments webhook reconciliation
+.PHONY: test build migrate lint
 
-start:
-	./scripts/start-all.sh
-
-stop:
-	pkill -9 -f ledger-api || true
-	pkill -9 -f billing-api || true
-	pkill -9 -f payments-api || true
-	pkill -9 -f webhook-api || true
-	pkill -9 -f reconciliation-api || true
+SERVICES = auth ledger billing payments webhook reconciliation dunning metering notification tax
 
 test:
-	cd services/ledger && go test ./...
-	cd services/billing && go test ./...
-	cd services/payments && go test ./...
-	cd services/reconciliation && go test ./...
+	@for s in $(SERVICES); do echo "== $$s"; (cd services/$$s && go test ./...) || exit 1; done
 
-ledger:
-	cd services/ledger && go build -o ledger-api ./cmd/api && go build -o ledger-migrate ./cmd/migrate
+build:
+	@mkdir -p bin
+	@for s in $(SERVICES); do echo "== $$s"; (cd services/$$s && go build -o ../../bin/$$s-api ./cmd/api) || exit 1; done
 
-billing:
-	cd services/billing && go build -o billing-api ./cmd/api && go build -o billing-migrate ./cmd/migrate
+migrate:
+	@for s in $(SERVICES); do echo "== $$s"; (cd services/$$s && go run ./cmd/migrate) || exit 1; done
 
-payments:
-	cd services/payments && go build -o payments-api ./cmd/api && go build -o payments-migrate ./cmd/migrate
-
-webhook:
-	cd services/webhook && go build -o webhook-api ./cmd/api && go build -o webhook-migrate ./cmd/migrate
-
-reconciliation:
-	cd services/reconciliation && go build -o reconciliation-api ./cmd/api && go build -o reconciliation-migrate ./cmd/migrate
+lint:
+	@for s in $(SERVICES); do (cd services/$$s && go vet ./...) || exit 1; done

@@ -1,44 +1,97 @@
-version: "3.9"
 services:
   postgres:
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: ledgerflow
+      POSTGRES_DB: ledgerforge
     ports: ["5432:5432"]
 
-  fraud:
-    build: ./services/fraud
-    ports: ["8089:8089"]
+  auth:
+    build: ./services/auth
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/ledgerforge?sslmode=disable
+      ADMIN_KEY: dev-admin-key
+    ports: ["8086:8086"]
+    depends_on: [postgres]
 
   ledger:
     build: ./services/ledger
     environment:
-      DATABASE_URL: postgres://postgres:postgres@postgres:5432/ledgerflow?sslmode=disable
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/ledgerforge?sslmode=disable
+      AUTH_URL: http://auth:8086
     ports: ["8080:8080"]
-    depends_on: [postgres]
+    depends_on: [postgres, auth]
 
   billing:
     build: ./services/billing
     environment:
-      DATABASE_URL: postgres://postgres:postgres@postgres:5432/ledgerflow?sslmode=disable
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/ledgerforge?sslmode=disable
+      AUTH_URL: http://auth:8086
       LEDGER_URL: http://ledger:8080
     ports: ["8081:8081"]
-    depends_on: [postgres, ledger]
+    depends_on: [postgres, auth, ledger]
 
   payments:
     build: ./services/payments
     environment:
-      DATABASE_URL: postgres://postgres:postgres@postgres:5432/ledgerflow?sslmode=disable
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/ledgerforge?sslmode=disable
+      AUTH_URL: http://auth:8086
       BILLING_URL: http://billing:8081
       FRAUD_URL: http://fraud:8089
+      WEBHOOK_URL: http://webhook:8083
+      NOTIFICATION_URL: http://notification:8088
     ports: ["8082:8082"]
-    depends_on: [postgres, billing, fraud]
+    depends_on: [postgres, auth, billing, fraud]
+
+  webhook:
+    build: ./services/webhook
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/ledgerforge?sslmode=disable
+      AUTH_URL: http://auth:8086
+    ports: ["8083:8083"]
+    depends_on: [postgres, auth]
+
+  reconciliation:
+    build: ./services/reconciliation
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/ledgerforge?sslmode=disable
+      AUTH_URL: http://auth:8086
+    ports: ["8084:8084"]
+    depends_on: [postgres, auth]
+
+  dunning:
+    build: ./services/dunning
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/ledgerforge?sslmode=disable
+      AUTH_URL: http://auth:8086
+    ports: ["8085:8085"]
+    depends_on: [postgres, auth]
+
+  metering:
+    build: ./services/metering
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/ledgerforge?sslmode=disable
+      AUTH_URL: http://auth:8086
+    ports: ["8087:8087"]
+    depends_on: [postgres, auth]
+
+  notification:
+    build: ./services/notification
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/ledgerforge?sslmode=disable
+      AUTH_URL: http://auth:8086
+    ports: ["8088:8088"]
+    depends_on: [postgres, auth]
 
   tax:
     build: ./services/tax
     environment:
-      DATABASE_URL: postgres://postgres:postgres@postgres:5432/ledgerflow?sslmode=disable
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/ledgerforge?sslmode=disable
+      AUTH_URL: http://auth:8086
     ports: ["8090:8090"]
-    depends_on: [postgres]
+    depends_on: [postgres, auth]
+
+  fraud:
+    build: ./services/fraud
+    ports: ["8089:8089"]
