@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/ledgerflow/payments/internal/domain"
+	authmw "github.com/ledgerflow/shared-go/pkg/auth"
 )
 
 // PaymentRepo implements PaymentRepository using PostgreSQL
@@ -21,10 +22,10 @@ func NewPaymentRepo(db *pgxpool.Pool) *PaymentRepo {
 
 func (r *PaymentRepo) CreateIntent(ctx context.Context, p domain.PaymentIntent) (domain.PaymentIntent, error) {
 	err := r.db.QueryRow(ctx, `
-		INSERT INTO payment_intents (invoice_id, amount, currency, provider, status, idempotency_key)
-		VALUES ($1,$2,$3,$4,$5,$6)
+		INSERT INTO payment_intents (tenant_id, invoice_id, amount, currency, provider, status, idempotency_key)
+		VALUES ($1,$2,$3,$4,$5,$6,$7)
 		RETURNING id`,
-		p.InvoiceID, p.Amount, p.Currency, p.Provider, p.Status, p.IdempotencyKey,
+		authmw.TenantID(ctx), p.InvoiceID, p.Amount, p.Currency, p.Provider, p.Status, p.IdempotencyKey,
 	).Scan(&p.ID)
 	if err != nil {
 		var pgErr *pgconn.PgError
@@ -40,7 +41,7 @@ func (r *PaymentRepo) GetIntent(ctx context.Context, id string) (domain.PaymentI
 	var p domain.PaymentIntent
 	err := r.db.QueryRow(ctx, `
 		SELECT id, invoice_id, amount, currency, provider, status, idempotency_key
-		FROM payment_intents WHERE id = $1`, id).
+		FROM payment_intents WHERE id = $1 AND tenant_id = $2`, id, authmw.TenantID(ctx)).
 		Scan(&p.ID, &p.InvoiceID, &p.Amount, &p.Currency, &p.Provider, &p.Status, &p.IdempotencyKey)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -54,7 +55,7 @@ func (r *PaymentRepo) GetIntent(ctx context.Context, id string) (domain.PaymentI
 func (r *PaymentRepo) ListIntents(ctx context.Context) ([]domain.PaymentIntent, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT id, invoice_id, amount, currency, provider, status, idempotency_key
-		FROM payment_intents ORDER BY created_at DESC`)
+		FROM payment_intents WHERE tenant_id = $1 ORDER BY created_at DESC`, authmw.TenantID(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -72,6 +73,6 @@ func (r *PaymentRepo) ListIntents(ctx context.Context) ([]domain.PaymentIntent, 
 }
 
 func (r *PaymentRepo) UpdateStatus(ctx context.Context, id, status string) error {
-	_, err := r.db.Exec(ctx, `UPDATE payment_intents SET status=$1 WHERE id=$2`, status, id)
+	_, err := r.db.Exec(ctx, `UPDATE payment_intents SET status=$1 WHERE id=$2 AND tenant_id=$3`, status, id, authmw.TenantID(ctx))
 	return err
 }
