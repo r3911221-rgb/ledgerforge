@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [master, main]
+    branches: [main, master]
   pull_request:
 
 jobs:
@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        service: [ledger, billing, payments, webhook, reconciliation, dunning, auth, metering, notification, tax]
+        service: [auth, ledger, billing, payments, webhook, reconciliation, dunning, metering, notification, tax]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -18,3 +18,49 @@ jobs:
       - name: Test ${{ matrix.service }}
         working-directory: services/${{ matrix.service }}
         run: go test ./...
+
+  shared-go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+      - name: Test shared-go
+        working-directory: packages/shared-go
+        run: go test ./...
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+      - name: Vet all services
+        run: |
+          for s in auth ledger billing payments webhook reconciliation dunning metering notification tax; do
+            (cd services/$s && go vet ./...) || exit 1
+          done
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+      - name: Install gosec and govulncheck
+        run: |
+          go install github.com/securego/gosec/v2/cmd/gosec@latest
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+      - name: gosec
+        run: |
+          for s in auth ledger billing payments webhook reconciliation dunning metering notification tax; do
+            (cd services/$s && gosec -quiet ./...) || exit 1
+          done
+      - name: govulncheck
+        run: |
+          for s in auth ledger billing payments webhook reconciliation dunning metering notification tax; do
+            (cd services/$s && govulncheck ./...) || exit 1
+          done
