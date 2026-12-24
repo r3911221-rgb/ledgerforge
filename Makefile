@@ -1,4 +1,4 @@
-.PHONY: test build migrate lint
+.PHONY: test build migrate lint fraud
 
 SERVICES = auth ledger billing payments webhook reconciliation dunning metering notification tax
 
@@ -14,3 +14,6 @@ migrate:
 
 lint:
 	@for s in $(SERVICES); do (cd services/$$s && go vet ./...) || exit 1; done
+
+fraud:
+	python3 -m py_compile services/fraud/fraud_api.py
