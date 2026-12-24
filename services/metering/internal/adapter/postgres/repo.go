@@ -5,6 +5,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/ledgerflow/metering/internal/domain"
+	authmw "github.com/ledgerflow/shared-go/pkg/auth"
 )
 
 // MeteringRepo implements MeteringRepository using PostgreSQL
@@ -28,10 +29,10 @@ func (r *MeteringRepo) IngestEvents(ctx context.Context, events []domain.UsageEv
 
 	for _, e := range events {
 		tag, err := tx.Exec(ctx, `
-			INSERT INTO usage_events (event_id, account_id, metric, quantity)
-			VALUES ($1,$2,$3,$4)
-			ON CONFLICT (event_id) DO NOTHING`,
-			e.EventID, e.AccountID, e.Metric, e.Quantity,
+			INSERT INTO usage_events (tenant_id, event_id, account_id, metric, quantity)
+			VALUES ($1,$2,$3,$4,$5)
+			ON CONFLICT (tenant_id, event_id) DO NOTHING`,
+			authmw.TenantID(ctx), e.EventID, e.AccountID, e.Metric, e.Quantity,
 		)
 		if err != nil {
 			return 0, 0, err
@@ -53,8 +54,9 @@ func (r *MeteringRepo) ListEvents(ctx context.Context, limit, offset int) ([]dom
 	rows, err := r.db.Query(ctx, `
 		SELECT event_id, account_id, metric, quantity, occurred_at::text
 		FROM usage_events
+		WHERE tenant_id = $1
 		ORDER BY created_at DESC
-		LIMIT $1 OFFSET $2`, limit, offset)
+		LIMIT $2 OFFSET $3`, authmw.TenantID(ctx), limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -76,7 +78,7 @@ func (r *MeteringRepo) GetSummary(ctx context.Context, accountID, metric string)
 	err := r.db.QueryRow(ctx, `
 		SELECT COALESCE(SUM(quantity),0), COUNT(*)
 		FROM usage_events
-		WHERE account_id=$1 AND metric=$2`, accountID, metric).
+		WHERE tenant_id=$1 AND account_id=$2 AND metric=$3`, authmw.TenantID(ctx), accountID, metric).
 		Scan(&s.TotalQuantity, &s.EventCount)
 	return s, err
 }
