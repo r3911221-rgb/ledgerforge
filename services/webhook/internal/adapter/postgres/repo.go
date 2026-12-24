@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/ledgerflow/webhook/internal/domain"
+	authmw "github.com/ledgerflow/shared-go/pkg/auth"
 )
 
 // WebhookRepo implements WebhookRepository using PostgreSQL
@@ -21,15 +22,15 @@ func NewWebhookRepo(db *pgxpool.Pool) *WebhookRepo {
 
 func (r *WebhookRepo) CreateEndpoint(ctx context.Context, e domain.Endpoint) (domain.Endpoint, error) {
 	err := r.db.QueryRow(ctx,
-		`INSERT INTO webhook_endpoints (url, secret, active) VALUES ($1,$2,$3) RETURNING id`,
-		e.URL, e.Secret, e.Active,
+		`INSERT INTO webhook_endpoints (tenant_id, url, secret, active) VALUES ($1,$2,$3,$4) RETURNING id`,
+		authmw.TenantID(ctx), e.URL, e.Secret, e.Active,
 	).Scan(&e.ID)
 	return e, err
 }
 
 func (r *WebhookRepo) ListEndpoints(ctx context.Context) ([]domain.Endpoint, error) {
 	rows, err := r.db.Query(ctx,
-		`SELECT id, url, active FROM webhook_endpoints ORDER BY created_at DESC`)
+		`SELECT id, url, active FROM webhook_endpoints WHERE tenant_id = $1 ORDER BY created_at DESC`, authmw.TenantID(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -48,7 +49,7 @@ func (r *WebhookRepo) ListEndpoints(ctx context.Context) ([]domain.Endpoint, err
 
 func (r *WebhookRepo) ListActiveEndpoints(ctx context.Context) ([]domain.Endpoint, error) {
 	rows, err := r.db.Query(ctx,
-		`SELECT id, url, secret, active FROM webhook_endpoints WHERE active = true`)
+		`SELECT id, url, secret, active FROM webhook_endpoints WHERE tenant_id = $1 AND active = true`, authmw.TenantID(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -67,9 +68,9 @@ func (r *WebhookRepo) ListActiveEndpoints(ctx context.Context) ([]domain.Endpoin
 
 func (r *WebhookRepo) CreateDelivery(ctx context.Context, d domain.Delivery) (domain.Delivery, error) {
 	err := r.db.QueryRow(ctx, `
-		INSERT INTO webhook_deliveries (endpoint_id, event_type, payload, status)
-		VALUES ($1,$2,$3,$4) RETURNING id`,
-		d.EndpointID, d.EventType, []byte(d.Payload), d.Status,
+		INSERT INTO webhook_deliveries (tenant_id, endpoint_id, event_type, payload, status)
+		VALUES ($1,$2,$3,$4,$5) RETURNING id`,
+		authmw.TenantID(ctx), d.EndpointID, d.EventType, []byte(d.Payload), d.Status,
 	).Scan(&d.ID)
 	return d, err
 }
@@ -78,8 +79,8 @@ func (r *WebhookRepo) UpdateDelivery(ctx context.Context, d domain.Delivery) err
 	_, err := r.db.Exec(ctx, `
 		UPDATE webhook_deliveries
 		SET status=$1, attempts=$2, response_code=$3, last_error=$4
-		WHERE id=$5`,
-		d.Status, d.Attempts, d.ResponseCode, d.LastError, d.ID,
+		WHERE id=$5 AND tenant_id=$6`,
+		d.Status, d.Attempts, d.ResponseCode, d.LastError, d.ID, authmw.TenantID(ctx),
 	)
 	return err
 }
@@ -88,7 +89,7 @@ func (r *WebhookRepo) ListDeliveries(ctx context.Context) ([]domain.Delivery, er
 	rows, err := r.db.Query(ctx, `
 		SELECT id, endpoint_id, event_type, payload, status, attempts,
 		       COALESCE(response_code,0), COALESCE(last_error,'')
-		FROM webhook_deliveries ORDER BY created_at DESC`)
+		FROM webhook_deliveries WHERE tenant_id = $1 ORDER BY created_at DESC`, authmw.TenantID(ctx))
 	if err != nil {
 		return nil, err
 	}
