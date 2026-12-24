@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/ledgerflow/reconciliation/internal/domain"
+	authmw "github.com/ledgerflow/shared-go/pkg/auth"
 )
 
 // ReconRepo implements ReconciliationRepository using PostgreSQL
@@ -25,8 +26,8 @@ func (r *ReconRepo) FindSucceededPaymentByInvoice(ctx context.Context, invoiceID
 	err := r.db.QueryRow(ctx, `
 		SELECT id, amount, currency
 		FROM payment_intents
-		WHERE invoice_id = $1 AND status = 'succeeded'
-		LIMIT 1`, invoiceID).Scan(&paymentID, &amount, &currency)
+		WHERE invoice_id = $1 AND tenant_id = $2 AND status = 'succeeded'
+		LIMIT 1`, invoiceID, authmw.TenantID(ctx)).Scan(&paymentID, &amount, &currency)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return "", 0, "", nil
@@ -38,9 +39,9 @@ func (r *ReconRepo) FindSucceededPaymentByInvoice(ctx context.Context, invoiceID
 
 func (r *ReconRepo) UpsertRecord(ctx context.Context, rec domain.ReconResult) (domain.ReconResult, error) {
 	err := r.db.QueryRow(ctx, `
-		INSERT INTO recon_records (external_id, invoice_id, amount, currency, provider, status, reason, matched_payment_id)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
-		ON CONFLICT (external_id) DO UPDATE SET
+		INSERT INTO recon_records (tenant_id, external_id, invoice_id, amount, currency, provider, status, reason, matched_payment_id)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+		ON CONFLICT (tenant_id, external_id) DO UPDATE SET
 			invoice_id = EXCLUDED.invoice_id,
 			amount = EXCLUDED.amount,
 			currency = EXCLUDED.currency,
@@ -49,7 +50,7 @@ func (r *ReconRepo) UpsertRecord(ctx context.Context, rec domain.ReconResult) (d
 			reason = EXCLUDED.reason,
 			matched_payment_id = EXCLUDED.matched_payment_id
 		RETURNING id`,
-		rec.ExternalID, rec.InvoiceID, rec.Amount, rec.Currency, rec.Provider,
+		authmw.TenantID(ctx), rec.ExternalID, rec.InvoiceID, rec.Amount, rec.Currency, rec.Provider,
 		rec.Status, rec.Reason, rec.MatchedPaymentID,
 	).Scan(&rec.ID)
 	return rec, err
@@ -59,7 +60,7 @@ func (r *ReconRepo) ListRecords(ctx context.Context) ([]domain.ReconResult, erro
 	rows, err := r.db.Query(ctx, `
 		SELECT id, external_id, invoice_id, amount, currency, provider, status,
 		       COALESCE(reason,''), COALESCE(matched_payment_id,'')
-		FROM recon_records ORDER BY created_at DESC`)
+		FROM recon_records WHERE tenant_id = $1 ORDER BY created_at DESC`, authmw.TenantID(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -81,8 +82,8 @@ func (r *ReconRepo) ListExceptions(ctx context.Context) ([]domain.ReconResult, e
 		SELECT id, external_id, invoice_id, amount, currency, provider, status,
 		       COALESCE(reason,''), COALESCE(matched_payment_id,'')
 		FROM recon_records
-		WHERE status = 'unmatched'
-		ORDER BY created_at DESC`)
+		WHERE tenant_id = $1 AND status = 'unmatched'
+		ORDER BY created_at DESC`, authmw.TenantID(ctx))
 	if err != nil {
 		return nil, err
 	}
