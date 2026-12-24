@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/ledgerflow/billing/internal/domain"
+	authmw "github.com/ledgerflow/shared-go/pkg/auth"
 )
 
 // BillingRepo implements BillingRepository using PostgreSQL
@@ -20,14 +21,14 @@ func NewBillingRepo(db *pgxpool.Pool) *BillingRepo {
 
 func (r *BillingRepo) CreatePlan(ctx context.Context, p domain.Plan) (domain.Plan, error) {
 	err := r.db.QueryRow(ctx,
-		`INSERT INTO plans (name, amount, currency, interval) VALUES ($1,$2,$3,$4) RETURNING id`,
-		p.Name, p.Amount, p.Currency, p.Interval,
+		`INSERT INTO plans (tenant_id, name, amount, currency, interval) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
+		authmw.TenantID(ctx), p.Name, p.Amount, p.Currency, p.Interval,
 	).Scan(&p.ID)
 	return p, err
 }
 
 func (r *BillingRepo) ListPlans(ctx context.Context) ([]domain.Plan, error) {
-	rows, err := r.db.Query(ctx, `SELECT id, name, amount, currency, interval FROM plans ORDER BY created_at DESC`)
+	rows, err := r.db.Query(ctx, `SELECT id, name, amount, currency, interval FROM plans WHERE tenant_id = $1 ORDER BY created_at DESC`, authmw.TenantID(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -46,7 +47,7 @@ func (r *BillingRepo) ListPlans(ctx context.Context) ([]domain.Plan, error) {
 func (r *BillingRepo) CreateSubscription(ctx context.Context, s domain.Subscription) (domain.Subscription, error) {
 	// Verify plan exists
 	var exists bool
-	if err := r.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM plans WHERE id=$1)`, s.PlanID).Scan(&exists); err != nil {
+	if err := r.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM plans WHERE id=$1 AND tenant_id=$2)`, s.PlanID, authmw.TenantID(ctx)).Scan(&exists); err != nil {
 		return domain.Subscription{}, err
 	}
 	if !exists {
@@ -54,14 +55,14 @@ func (r *BillingRepo) CreateSubscription(ctx context.Context, s domain.Subscript
 	}
 
 	err := r.db.QueryRow(ctx,
-		`INSERT INTO subscriptions (account_id, plan_id, status) VALUES ($1,$2,$3) RETURNING id`,
-		s.AccountID, s.PlanID, s.Status,
+		`INSERT INTO subscriptions (tenant_id, account_id, plan_id, status) VALUES ($1,$2,$3,$4) RETURNING id`,
+		authmw.TenantID(ctx), s.AccountID, s.PlanID, s.Status,
 	).Scan(&s.ID)
 	return s, err
 }
 
 func (r *BillingRepo) ListSubscriptions(ctx context.Context) ([]domain.Subscription, error) {
-	rows, err := r.db.Query(ctx, `SELECT id, account_id, plan_id, status FROM subscriptions ORDER BY created_at DESC`)
+	rows, err := r.db.Query(ctx, `SELECT id, account_id, plan_id, status FROM subscriptions WHERE tenant_id = $1 ORDER BY created_at DESC`, authmw.TenantID(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -79,7 +80,8 @@ func (r *BillingRepo) ListSubscriptions(ctx context.Context) ([]domain.Subscript
 
 func (r *BillingRepo) ListInvoices(ctx context.Context) ([]domain.Invoice, error) {
 	rows, err := r.db.Query(ctx,
-		`SELECT id, subscription_id, amount, currency, status FROM invoices ORDER BY created_at DESC`)
+		`SELECT id, subscription_id, amount, currency, status FROM invoices WHERE tenant_id = $1 ORDER BY created_at DESC`,
+		authmw.TenantID(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -102,7 +104,7 @@ func (r *BillingRepo) GetSubscriptionWithPlan(ctx context.Context, subID string)
 		SELECT s.id, s.account_id, s.plan_id, s.status, p.id, p.name, p.amount, p.currency, p.interval
 		FROM subscriptions s
 		JOIN plans p ON p.id = s.plan_id
-		WHERE s.id = $1`, subID).
+		WHERE s.id = $1 AND s.tenant_id = $2`, subID, authmw.TenantID(ctx)).
 		Scan(&s.ID, &s.AccountID, &s.PlanID, &s.Status, &p.ID, &p.Name, &p.Amount, &p.Currency, &p.Interval)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -115,14 +117,14 @@ func (r *BillingRepo) GetSubscriptionWithPlan(ctx context.Context, subID string)
 
 func (r *BillingRepo) InsertInvoice(ctx context.Context, inv domain.Invoice) (domain.Invoice, error) {
 	err := r.db.QueryRow(ctx,
-		`INSERT INTO invoices (subscription_id, amount, currency, status) VALUES ($1,$2,$3,$4) RETURNING id`,
-		inv.SubscriptionID, inv.Amount, inv.Currency, inv.Status,
+		`INSERT INTO invoices (tenant_id, subscription_id, amount, currency, status) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
+		authmw.TenantID(ctx), inv.SubscriptionID, inv.Amount, inv.Currency, inv.Status,
 	).Scan(&inv.ID)
 	return inv, err
 }
 
 func (r *BillingRepo) UpdateInvoiceStatus(ctx context.Context, invoiceID, status string) error {
-	_, err := r.db.Exec(ctx, `UPDATE invoices SET status=$1 WHERE id=$2`, status, invoiceID)
+	_, err := r.db.Exec(ctx, `UPDATE invoices SET status=$1 WHERE id=$2 AND tenant_id=$3`, status, invoiceID, authmw.TenantID(ctx))
 	return err
 }
 
@@ -131,8 +133,8 @@ func (r *BillingRepo) HasActiveInvoiceForSubscription(ctx context.Context, subID
 	err := r.db.QueryRow(ctx, `
 		SELECT EXISTS(
 			SELECT 1 FROM invoices
-			WHERE subscription_id = $1 AND status IN ('pending','issued')
-		)`, subID).Scan(&exists)
+			WHERE subscription_id = $1 AND tenant_id = $2 AND status IN ('pending','issued')
+		)`, subID, authmw.TenantID(ctx)).Scan(&exists)
 	return exists, err
 }
 
@@ -143,7 +145,7 @@ func (r *BillingRepo) GetInvoiceWithAccount(ctx context.Context, invoiceID strin
 		SELECT i.id, i.subscription_id, i.amount, i.currency, i.status, s.account_id
 		FROM invoices i
 		JOIN subscriptions s ON s.id = i.subscription_id
-		WHERE i.id = $1`, invoiceID).
+		WHERE i.id = $1 AND i.tenant_id = $2`, invoiceID, authmw.TenantID(ctx)).
 		Scan(&inv.ID, &inv.SubscriptionID, &inv.Amount, &inv.Currency, &inv.Status, &accountID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
