@@ -15,7 +15,7 @@ import (
 func main() {
 	dbURL := os.Getenv("DATABASE_URL")
 	if dbURL == "" {
-		dbURL = "postgres://u0_a222@localhost:5432/ledgerflow?sslmode=disable"
+		dbURL = "postgres://u0_a222@localhost:5432/ledgerforge?sslmode=disable"
 	}
 	port := os.Getenv("PORT")
 	if port == "" {

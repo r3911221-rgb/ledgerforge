@@ -19,7 +19,7 @@ type Config struct {
 // Load reads config from env with sensible defaults
 func Load() Config {
 	return Config{
-		DatabaseURL:     getEnv("DATABASE_URL", "postgres://u0_a222@localhost:5432/ledgerflow?sslmode=disable"),
+		DatabaseURL:     getEnv("DATABASE_URL", "postgres://u0_a222@localhost:5432/ledgerforge?sslmode=disable"),
 		Port:            getEnv("PORT", "8080"),
 		ReadTimeout:     getDuration("READ_TIMEOUT", 10*time.Second),
 		WriteTimeout:    getDuration("WRITE_TIMEOUT", 15*time.Second),
