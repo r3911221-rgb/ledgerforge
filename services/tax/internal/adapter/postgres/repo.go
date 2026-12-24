@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/ledgerflow/tax/internal/domain"
+	authmw "github.com/ledgerflow/shared-go/pkg/auth"
 )
 
 // TaxRepo implements TaxRepository using PostgreSQL
@@ -22,7 +23,10 @@ func (r *TaxRepo) GetRuleByCountry(ctx context.Context, country string) (domain.
 	var rule domain.TaxRule
 	err := r.db.QueryRow(ctx, `
 		SELECT id, country, tax_name, rate_bps
-		FROM tax_rules WHERE country = $1`, country).
+		FROM tax_rules
+		WHERE country = $1 AND (tenant_id = $2 OR tenant_id = '00000000-0000-0000-0000-000000000000')
+		ORDER BY (tenant_id = $2) DESC
+		LIMIT 1`, country, authmw.TenantID(ctx)).
 		Scan(&rule.ID, &rule.Country, &rule.TaxName, &rule.RateBps)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -34,7 +38,9 @@ func (r *TaxRepo) GetRuleByCountry(ctx context.Context, country string) (domain.
 }
 
 func (r *TaxRepo) ListRules(ctx context.Context) ([]domain.TaxRule, error) {
-	rows, err := r.db.Query(ctx, `SELECT id, country, tax_name, rate_bps FROM tax_rules ORDER BY country`)
+	rows, err := r.db.Query(ctx, `SELECT id, country, tax_name, rate_bps FROM tax_rules
+		WHERE tenant_id = $1 OR tenant_id = '00000000-0000-0000-0000-000000000000'
+		ORDER BY country`, authmw.TenantID(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -53,11 +59,11 @@ func (r *TaxRepo) ListRules(ctx context.Context) ([]domain.TaxRule, error) {
 
 func (r *TaxRepo) UpsertRule(ctx context.Context, rule domain.TaxRule) (domain.TaxRule, error) {
 	err := r.db.QueryRow(ctx, `
-		INSERT INTO tax_rules (country, tax_name, rate_bps)
-		VALUES ($1,$2,$3)
-		ON CONFLICT (country) DO UPDATE SET tax_name = EXCLUDED.tax_name, rate_bps = EXCLUDED.rate_bps
+		INSERT INTO tax_rules (tenant_id, country, tax_name, rate_bps)
+		VALUES ($1,$2,$3,$4)
+		ON CONFLICT (tenant_id, country) DO UPDATE SET tax_name = EXCLUDED.tax_name, rate_bps = EXCLUDED.rate_bps
 		RETURNING id`,
-		rule.Country, rule.TaxName, rule.RateBps,
+		authmw.TenantID(ctx), rule.Country, rule.TaxName, rule.RateBps,
 	).Scan(&rule.ID)
 	return rule, err
 }

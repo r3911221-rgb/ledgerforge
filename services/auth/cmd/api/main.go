@@ -36,7 +36,12 @@ func main() {
 	repo := postgres.NewAuthRepo(pool)
 	uc := usecase.NewAuthUsecase(repo)
 	handler := httpadapter.NewHandler(uc, pool)
+	adminKey := os.Getenv("ADMIN_KEY")
+	if adminKey == "" {
+		log.Fatal("ADMIN_KEY is required")
+	}
+	root := httpadapter.AdminOnly(adminKey, handler.Routes())
 
 	log.Printf("Auth API running on :%s", port)
-	log.Fatal(http.ListenAndServe(":"+port, handler.Routes()))
+	log.Fatal(http.ListenAndServe(":"+port, root))
 }
