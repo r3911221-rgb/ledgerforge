@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/ledgerflow/ledger/internal/domain"
+	authmw "github.com/ledgerflow/shared-go/pkg/auth"
 )
 
 // LedgerRepo implements LedgerRepository using PostgreSQL
@@ -21,8 +22,8 @@ func NewLedgerRepo(db *pgxpool.Pool) *LedgerRepo {
 
 func (r *LedgerRepo) CreateAccount(ctx context.Context, a domain.Account) (domain.Account, error) {
 	err := r.db.QueryRow(ctx,
-		`INSERT INTO accounts (name, type, currency) VALUES ($1,$2,$3) RETURNING id`,
-		a.Name, a.Type, a.Currency,
+		`INSERT INTO accounts (tenant_id, name, type, currency) VALUES ($1,$2,$3,$4) RETURNING id`,
+		authmw.TenantID(ctx), a.Name, a.Type, a.Currency,
 	).Scan(&a.ID)
 	if err != nil {
 		return domain.Account{}, err
@@ -32,7 +33,8 @@ func (r *LedgerRepo) CreateAccount(ctx context.Context, a domain.Account) (domai
 
 func (r *LedgerRepo) ListAccounts(ctx context.Context) ([]domain.Account, error) {
 	rows, err := r.db.Query(ctx,
-		`SELECT account_id, name, type, currency, balance FROM account_balances ORDER BY name`)
+		`SELECT account_id, name, type, currency, balance FROM account_balances WHERE tenant_id = $1 ORDER BY name`,
+		authmw.TenantID(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -52,8 +54,8 @@ func (r *LedgerRepo) ListAccounts(ctx context.Context) ([]domain.Account, error)
 func (r *LedgerRepo) GetAccountBalance(ctx context.Context, accountID string) (domain.Account, error) {
 	var a domain.Account
 	err := r.db.QueryRow(ctx,
-		`SELECT account_id, name, type, currency, balance FROM account_balances WHERE account_id = $1`,
-		accountID,
+		`SELECT account_id, name, type, currency, balance FROM account_balances WHERE account_id = $1 AND tenant_id = $2`,
+		accountID, authmw.TenantID(ctx),
 	).Scan(&a.ID, &a.Name, &a.Type, &a.Currency, &a.Balance)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -73,8 +75,8 @@ func (r *LedgerRepo) PostTransaction(ctx context.Context, t domain.Transaction) 
 
 	var txnID string
 	err = tx.QueryRow(ctx,
-		`INSERT INTO transactions (reference, description) VALUES ($1,$2) RETURNING id`,
-		t.Reference, t.Description,
+		`INSERT INTO transactions (tenant_id, reference, description) VALUES ($1,$2,$3) RETURNING id`,
+		authmw.TenantID(ctx), t.Reference, t.Description,
 	).Scan(&txnID)
 	if err != nil {
 		var pgErr *pgconn.PgError
@@ -86,8 +88,8 @@ func (r *LedgerRepo) PostTransaction(ctx context.Context, t domain.Transaction) 
 
 	for _, e := range t.Entries {
 		_, err = tx.Exec(ctx,
-			`INSERT INTO ledger_entries (transaction_id, account_id, direction, amount) VALUES ($1,$2,$3,$4)`,
-			txnID, e.AccountID, e.Direction, e.Amount,
+			`INSERT INTO ledger_entries (tenant_id, transaction_id, account_id, direction, amount) VALUES ($1,$2,$3,$4,$5)`,
+			authmw.TenantID(ctx), txnID, e.AccountID, e.Direction, e.Amount,
 		)
 		if err != nil {
 			return "", err
@@ -108,7 +110,7 @@ func (r *LedgerRepo) ReverseTransaction(ctx context.Context, origID string) (str
 	defer tx.Rollback(ctx)
 
 	var origRef string
-	err = tx.QueryRow(ctx, `SELECT reference FROM transactions WHERE id = $1`, origID).Scan(&origRef)
+	err = tx.QueryRow(ctx, `SELECT reference FROM transactions WHERE id = $1 AND tenant_id = $2`, origID, authmw.TenantID(ctx)).Scan(&origRef)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return "", domain.ErrNotFound
@@ -118,22 +120,22 @@ func (r *LedgerRepo) ReverseTransaction(ctx context.Context, origID string) (str
 
 	revRef := "rev_" + origID
 	var existingID string
-	err = tx.QueryRow(ctx, `SELECT id FROM transactions WHERE reference = $1`, revRef).Scan(&existingID)
+	err = tx.QueryRow(ctx, `SELECT id FROM transactions WHERE tenant_id = $1 AND reference = $2`, authmw.TenantID(ctx), revRef).Scan(&existingID)
 	if err == nil {
 		return "", domain.ErrAlreadyReversed
 	}
 
 	var revTxnID string
 	err = tx.QueryRow(ctx,
-		`INSERT INTO transactions (reference, description) VALUES ($1,$2) RETURNING id`,
-		revRef, "Reversal of "+origID,
+		`INSERT INTO transactions (tenant_id, reference, description) VALUES ($1,$2,$3) RETURNING id`,
+		authmw.TenantID(ctx), revRef, "Reversal of "+origID,
 	).Scan(&revTxnID)
 	if err != nil {
 		return "", err
 	}
 
 	rows, err := tx.Query(ctx,
-		`SELECT account_id, direction, amount FROM ledger_entries WHERE transaction_id = $1`, origID)
+		`SELECT account_id, direction, amount FROM ledger_entries WHERE transaction_id = $1 AND tenant_id = $2`, origID, authmw.TenantID(ctx))
 	if err != nil {
 		return "", err
 	}
@@ -158,8 +160,8 @@ func (r *LedgerRepo) ReverseTransaction(ctx context.Context, origID string) (str
 			opp = "debit"
 		}
 		_, err = tx.Exec(ctx,
-			`INSERT INTO ledger_entries (transaction_id, account_id, direction, amount) VALUES ($1,$2,$3,$4)`,
-			revTxnID, e.AccountID, opp, e.Amount,
+			`INSERT INTO ledger_entries (tenant_id, transaction_id, account_id, direction, amount) VALUES ($1,$2,$3,$4,$5)`,
+			authmw.TenantID(ctx), revTxnID, e.AccountID, opp, e.Amount,
 		)
 		if err != nil {
 			return "", err
@@ -174,8 +176,8 @@ func (r *LedgerRepo) ReverseTransaction(ctx context.Context, origID string) (str
 
 func (r *LedgerRepo) ListTransactions(ctx context.Context, limit, offset int) ([]domain.Transaction, error) {
 	rows, err := r.db.Query(ctx,
-		`SELECT id, reference, COALESCE(description,'') FROM transactions ORDER BY created_at DESC LIMIT $1 OFFSET $2`,
-		limit, offset)
+		`SELECT id, reference, COALESCE(description,'') FROM transactions WHERE tenant_id = $1 ORDER BY created_at DESC LIMIT $2 OFFSET $3`,
+		authmw.TenantID(ctx), limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -197,8 +199,8 @@ func (r *LedgerRepo) ListAccountEntries(ctx context.Context, accountID string, l
 		SELECT e.id, e.transaction_id, t.reference, e.account_id, e.direction, e.amount, e.created_at::text
 		FROM ledger_entries e
 		JOIN transactions t ON t.id = e.transaction_id
-		WHERE e.account_id = $1
-		ORDER BY e.created_at DESC LIMIT $2 OFFSET $3`, accountID, limit, offset)
+		WHERE e.account_id = $1 AND e.tenant_id = $2
+		ORDER BY e.created_at DESC LIMIT $3 OFFSET $4`, accountID, authmw.TenantID(ctx), limit, offset)
 	if err != nil {
 		return nil, err
 	}
