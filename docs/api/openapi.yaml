@@ -19,60 +19,6 @@ paths:
       responses:
         "200":
           description: OK
-    get:
-      summary: "ledger: GET /health"
-      tags: [ledger]
-      responses:
-        "200":
-          description: OK
-    get:
-      summary: "billing: GET /health"
-      tags: [billing]
-      responses:
-        "200":
-          description: OK
-    get:
-      summary: "payments: GET /health"
-      tags: [payments]
-      responses:
-        "200":
-          description: OK
-    get:
-      summary: "webhook: GET /health"
-      tags: [webhook]
-      responses:
-        "200":
-          description: OK
-    get:
-      summary: "reconciliation: GET /health"
-      tags: [reconciliation]
-      responses:
-        "200":
-          description: OK
-    get:
-      summary: "dunning: GET /health"
-      tags: [dunning]
-      responses:
-        "200":
-          description: OK
-    get:
-      summary: "metering: GET /health"
-      tags: [metering]
-      responses:
-        "200":
-          description: OK
-    get:
-      summary: "notification: GET /health"
-      tags: [notification]
-      responses:
-        "200":
-          description: OK
-    get:
-      summary: "tax: GET /health"
-      tags: [tax]
-      responses:
-        "200":
-          description: OK
   /tenants:
     post:
       summary: "auth: POST /tenants"

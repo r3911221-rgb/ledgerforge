@@ -41,7 +41,7 @@ A set of Go microservices for double-entry ledger, billing, payments, metering, 
 
 ## Security
 
-Every service requires an `X-API-Key` header (except `/health`).
+Every service requires an `X-API-Key` header (except `/health` and the fraud service).
 Tenant endpoints on auth require `X-Admin-Key`.
 
 ## License
