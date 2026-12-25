@@ -10,7 +10,7 @@ build:
 	@for s in $(SERVICES); do echo "== $$s"; (cd services/$$s && go build -o ../../bin/$$s-api ./cmd/api) || exit 1; done
 
 migrate:
-	@for s in $(SERVICES); do echo "== $$s"; (cd services/$$s && go run ./cmd/migrate) || exit 1; done
+	@for s in $(SERVICES); do echo "== $$s"; (cd services/$$s && go run ./cmd/api -migrate) || exit 1; done
 
 lint:
 	@for s in $(SERVICES); do (cd services/$$s && go vet ./...) || exit 1; done

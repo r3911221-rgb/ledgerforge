@@ -1,6 +1,9 @@
 package main
 
 import (
+	"flag"
+	"github.com/ledgerflow/ledger/migrations"
+	"github.com/ledgerflow/shared-go/pkg/migrate"
 	"context"
 	"errors"
 	"log"
@@ -18,6 +21,8 @@ import (
 )
 
 func main() {
+	migrateOnly := flag.Bool("migrate", false, "run migrations and exit")
+	flag.Parse()
 	cfg := config.Load()
 
 	ctx := context.Background()
@@ -29,6 +34,13 @@ func main() {
 
 	if err := pool.Ping(ctx); err != nil {
 		log.Fatal("db ping: ", err)
+	}
+
+	if *migrateOnly {
+		if err := migrate.Run(ctx, pool, migrations.FS); err != nil {
+			log.Fatal("migrate: ", err)
+		}
+		return
 	}
 
 	// Wire layers: repository -> usecase -> HTTP handler

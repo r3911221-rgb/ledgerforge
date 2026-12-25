@@ -1,6 +1,9 @@
 package main
 
 import (
+	"flag"
+	"github.com/ledgerflow/dunning/migrations"
+	"github.com/ledgerflow/shared-go/pkg/migrate"
 	"context"
 	"log"
 	"net/http"
@@ -14,6 +17,8 @@ import (
 )
 
 func main() {
+	migrateOnly := flag.Bool("migrate", false, "run migrations and exit")
+	flag.Parse()
 	dbURL := os.Getenv("DATABASE_URL")
 	if dbURL == "" {
 		dbURL = "postgres://u0_a222@localhost:5432/ledgerforge?sslmode=disable"
@@ -32,6 +37,13 @@ func main() {
 
 	if err := pool.Ping(ctx); err != nil {
 		log.Fatal("db ping: ", err)
+	}
+
+	if *migrateOnly {
+		if err := migrate.Run(ctx, pool, migrations.FS); err != nil {
+			log.Fatal("migrate: ", err)
+		}
+		return
 	}
 
 	repo := postgres.NewDunningRepo(pool)
