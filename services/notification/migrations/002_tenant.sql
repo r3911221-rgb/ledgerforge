@@ -1,3 +1,0 @@
-ALTER TABLE notifications ADD COLUMN IF NOT EXISTS tenant_id UUID NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000';
-
-CREATE INDEX IF NOT EXISTS idx_notifications_tenant ON notifications(tenant_id);

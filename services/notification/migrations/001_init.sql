@@ -10,3 +10,7 @@ CREATE TABLE IF NOT EXISTS notifications (
     last_error TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS tenant_id UUID NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000';
+
+CREATE INDEX IF NOT EXISTS idx_notifications_tenant ON notifications(tenant_id);

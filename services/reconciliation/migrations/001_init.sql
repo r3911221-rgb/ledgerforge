@@ -11,3 +11,10 @@ CREATE TABLE IF NOT EXISTS recon_records (
     matched_payment_id TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+ALTER TABLE recon_records ADD COLUMN IF NOT EXISTS tenant_id UUID NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000';
+
+CREATE INDEX IF NOT EXISTS idx_recon_records_tenant ON recon_records(tenant_id);
+
+ALTER TABLE recon_records DROP CONSTRAINT IF EXISTS recon_records_external_id_key;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_recon_records_tenant_external ON recon_records(tenant_id, external_id);
