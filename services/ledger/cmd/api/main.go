@@ -12,7 +12,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	httpadapter "github.com/ledgerflow/ledger/internal/adapter/http"
 	"github.com/ledgerflow/ledger/internal/adapter/postgres"
-	authadapter "github.com/ledgerflow/ledger/internal/adapter/auth"
 	"github.com/ledgerflow/ledger/internal/config"
 	authmw "github.com/ledgerflow/shared-go/pkg/auth"
 	"github.com/ledgerflow/ledger/internal/usecase"
@@ -40,7 +39,7 @@ func main() {
 	if authURL == "" {
 		authURL = "http://localhost:8086"
 	}
-	root := authmw.Middleware(authadapter.NewClient(authURL), "/health")(handler.Routes())
+	root := authmw.Middleware(authmw.NewClient(authURL), "/health")(handler.Routes())
 
 	srv := &http.Server{
 		Addr:         ":" + cfg.Port,

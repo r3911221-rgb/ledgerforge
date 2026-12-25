@@ -8,7 +8,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	httpadapter "github.com/ledgerflow/billing/internal/adapter/http"
-	authadapter "github.com/ledgerflow/billing/internal/adapter/auth"
 	authmw "github.com/ledgerflow/shared-go/pkg/auth"
 	ledgeradapter "github.com/ledgerflow/billing/internal/adapter/ledger"
 	"github.com/ledgerflow/billing/internal/adapter/events"
@@ -56,7 +55,7 @@ func main() {
 	if authURL == "" {
 		authURL = "http://127.0.0.1:8086"
 	}
-	root := authmw.Middleware(authadapter.NewClient(authURL), "/health")(handler.Routes())
+	root := authmw.Middleware(authmw.NewClient(authURL), "/health")(handler.Routes())
 
 	log.Printf("Billing API running on :%s (ledger=%s)", port, ledgerURL)
 	log.Fatal(http.ListenAndServe(":"+port, root))

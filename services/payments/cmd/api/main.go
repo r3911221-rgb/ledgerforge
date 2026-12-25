@@ -10,7 +10,6 @@ import (
 	"github.com/ledgerflow/payments/internal/adapter/billing"
 	fraudadapter "github.com/ledgerflow/payments/internal/adapter/fraud"
 	httpadapter "github.com/ledgerflow/payments/internal/adapter/http"
-	authadapter "github.com/ledgerflow/payments/internal/adapter/auth"
 	authmw "github.com/ledgerflow/shared-go/pkg/auth"
 	"github.com/ledgerflow/payments/internal/adapter/notifier"
 	"github.com/ledgerflow/payments/internal/adapter/postgres"
@@ -96,7 +95,7 @@ func main() {
 	if authURL == "" {
 		authURL = "http://127.0.0.1:8086"
 	}
-	root := authmw.Middleware(authadapter.NewClient(authURL), "/health")(handler.Routes())
+	root := authmw.Middleware(authmw.NewClient(authURL), "/health")(handler.Routes())
 
 	log.Printf("Payments API running on :%s (billing=%s fraud=%s webhook=%s notif=%s)",
 		port, billingURL, fraudURL, webhookURL, notifURL)

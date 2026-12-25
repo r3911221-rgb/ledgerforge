@@ -8,7 +8,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	httpadapter "github.com/ledgerflow/notification/internal/adapter/http"
-	authadapter "github.com/ledgerflow/notification/internal/adapter/auth"
 	authmw "github.com/ledgerflow/shared-go/pkg/auth"
 	"github.com/ledgerflow/notification/internal/adapter/postgres"
 	"github.com/ledgerflow/notification/internal/usecase"
@@ -42,7 +41,7 @@ func main() {
 	if authURL == "" {
 		authURL = "http://127.0.0.1:8086"
 	}
-	root := authmw.Middleware(authadapter.NewClient(authURL), "/health")(handler.Routes())
+	root := authmw.Middleware(authmw.NewClient(authURL), "/health")(handler.Routes())
 
 	log.Printf("Notification API running on :%s", port)
 	log.Fatal(http.ListenAndServe(":"+port, root))
