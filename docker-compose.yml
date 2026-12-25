@@ -8,7 +8,11 @@ services:
     ports: ["5432:5432"]
 
   auth:
-    build: ./services/auth
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE: auth
     environment:
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/ledgerforge?sslmode=disable
       ADMIN_KEY: dev-admin-key
@@ -16,7 +20,11 @@ services:
     depends_on: [postgres]
 
   ledger:
-    build: ./services/ledger
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE: ledger
     environment:
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/ledgerforge?sslmode=disable
       AUTH_URL: http://auth:8086
@@ -24,7 +32,11 @@ services:
     depends_on: [postgres, auth]
 
   billing:
-    build: ./services/billing
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE: billing
     environment:
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/ledgerforge?sslmode=disable
       AUTH_URL: http://auth:8086
@@ -33,7 +45,11 @@ services:
     depends_on: [postgres, auth, ledger]
 
   payments:
-    build: ./services/payments
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE: payments
     environment:
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/ledgerforge?sslmode=disable
       AUTH_URL: http://auth:8086
@@ -46,7 +62,11 @@ services:
     depends_on: [postgres, auth, billing, fraud]
 
   webhook:
-    build: ./services/webhook
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE: webhook
     environment:
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/ledgerforge?sslmode=disable
       AUTH_URL: http://auth:8086
@@ -54,7 +74,11 @@ services:
     depends_on: [postgres, auth]
 
   reconciliation:
-    build: ./services/reconciliation
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE: reconciliation
     environment:
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/ledgerforge?sslmode=disable
       AUTH_URL: http://auth:8086
@@ -62,7 +86,11 @@ services:
     depends_on: [postgres, auth]
 
   dunning:
-    build: ./services/dunning
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE: dunning
     environment:
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/ledgerforge?sslmode=disable
       AUTH_URL: http://auth:8086
@@ -70,7 +98,11 @@ services:
     depends_on: [postgres, auth]
 
   metering:
-    build: ./services/metering
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE: metering
     environment:
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/ledgerforge?sslmode=disable
       AUTH_URL: http://auth:8086
@@ -78,7 +110,11 @@ services:
     depends_on: [postgres, auth]
 
   notification:
-    build: ./services/notification
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE: notification
     environment:
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/ledgerforge?sslmode=disable
       AUTH_URL: http://auth:8086
@@ -86,7 +122,11 @@ services:
     depends_on: [postgres, auth]
 
   tax:
-    build: ./services/tax
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE: tax
     environment:
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/ledgerforge?sslmode=disable
       AUTH_URL: http://auth:8086
